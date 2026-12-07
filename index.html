@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Escala de Dobradinha</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --highlight: #22c55e;
+      --border: #334155;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      margin: 0;
+      padding: 20px;
+      display: flex;
+      justify-content: center;
+      min-height: 100vh;
+    }
+    .container {
+      width: 100%;
+      max-width: 440px;
+    }
+    header {
+      text-align: center;
+      margin-bottom: 24px;
+    }
+    h1 { font-size: 1.5rem; margin: 0 0 6px; }
+    p.subtitle { color: var(--muted); font-size: 0.9rem; margin: 0; }
+    
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 16px;
+    }
+    label {
+      display: block;
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-bottom: 8px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .escala-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+    }
+    .escala-btn {
+      background: var(--bg);
+      border: 2px solid var(--border);
+      color: var(--text);
+      padding: 14px 0;
+      font-size: 1.2rem;
+      font-weight: bold;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .escala-btn.active {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.15);
+      color: var(--accent);
+    }
+
+    .month-nav {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+    .month-nav button {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 8px 14px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .month-nav span {
+      font-weight: bold;
+      text-transform: capitalize;
+    }
+
+    .folga-item {
+      background: var(--bg);
+      border-left: 4px solid var(--accent);
+      padding: 14px;
+      border-radius: 8px;
+      margin-bottom: 12px;
+    }
+    .folga-item.hoje {
+      border-left-color: var(--highlight);
+      background: rgba(34, 197, 94, 0.1);
+    }
+    .badge {
+      display: inline-block;
+      background: var(--highlight);
+      color: #052e16;
+      font-size: 0.75rem;
+      font-weight: bold;
+      padding: 2px 8px;
+      border-radius: 99px;
+      margin-bottom: 6px;
+    }
+    .folga-titulo { font-weight: bold; font-size: 1.05rem; margin-bottom: 4px; }
+    .folga-detalhe { color: var(--muted); font-size: 0.9rem; line-height: 1.4; }
+    
+    .status-geral {
+      text-align: center;
+      font-size: 0.9rem;
+      color: var(--muted);
+      margin-top: 8px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Escala de Dobradinha</h1>
+      <p class="subtitle" id="data-hoje"></p>
+    </header>
+
+    <div class="card">
+      <label>Selecione sua escala</label>
+      <div class="escala-grid" id="botoes-escala">
+        <button class="escala-btn" data-escala="B">B</button>
+        <button class="escala-btn" data-escala="C">C</button>
+        <button class="escala-btn" data-escala="D">D</button>
+        <button class="escala-btn" data-escala="E">E</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="month-nav">
+        <button id="prev-month">←</button>
+        <span id="mes-atual"></span>
+        <button id="next-month">→</button>
+      </div>
+      <div id="lista-folgas"></div>
+    </div>
+
+    <div class="status-geral" id="escala-da-semana"></div>
+  </div>
+
+  <script>
+    // Ciclo contínuo a partir da sexta-feira âncora: 04/12/2026 = Escala B
+    const CICLO = ['B', 'C', 'D', 'E'];
+    // Meio-dia em UTC evita qualquer problema de fuso horário / horário de verão
+    const ANCORA_UTC = Date.UTC(2026, 11, 4, 12, 0, 0); // Mês 11 = Dezembro
+    const MS_POR_DIA = 86400000;
+
+    const hoje = new Date();
+    const hojeUTC = Date.UTC(hoje.getFullYear(), hoje.getMonth(), hoje.getDate(), 12, 0, 0);
+
+    let mesExibido = hoje.getMonth();
+    let anoExibido = hoje.getFullYear();
+    let escalaSelecionada = localStorage.getItem('escala_usuario') || 'B';
+
+    function obterEscalaDaSexta(sextaUTC) {
+      const diffDias = Math.round((sextaUTC - ANCORA_UTC) / MS_POR_DIA);
+      const diffSemanas = Math.floor(diffDias / 7);
+      const index = ((diffSemanas % CICLO.length) + CICLO.length) % CICLO.length;
+      return CICLO[index];
+    }
+
+    function formatarData(utcMs) {
+      const d = new Date(utcMs);
+      const dia = String(d.getUTCDate()).padStart(2, '0');
+      const mes = String(d.getUTCMonth() + 1).padStart(2, '0');
+      return `${dia}/${mes}`;
+    }
+
+    function renderizar() {
+      // Atualiza botões
+      document.querySelectorAll('.escala-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.escala === escalaSelecionada);
+      });
+
+      // Atualiza título do mês
+      const nomeMes = new Date(anoExibido, mesExibido, 1).toLocaleDateString('pt-BR', {
+        month: 'long',
+        year: 'numeric'
+      });
+      document.getElementById('mes-atual').textContent = nomeMes;
+
+      // Encontra todas as sextas-feiras que impactam o mês exibido
+      // Começamos 2 dias antes do dia 1 (caso a sexta caia no fim do mês anterior e o domingo no mês atual)
+      const inicioBusca = Date.UTC(anoExibido, mesExibido, -1, 12, 0, 0);
+      const fimBusca = Date.UTC(anoExibido, mesExibido + 1, 0, 12, 0, 0);
+
+      const listaEl = document.getElementById('lista-folgas');
+      listaEl.innerHTML = '';
+
+      for (let t = inicioBusca; t <= fimBusca; t += MS_POR_DIA) {
+        const diaSemana = new Date(t).getUTCDay(); // 5 = Sexta-feira
+        if (diaSemana === 5) {
+          const escala = obterEscalaDaSexta(t);
+          if (escala === escalaSelecionada) {
+            const sabadoUTC = t + MS_POR_DIA;
+            const domingoUTC = t + (2 * MS_POR_DIA);
+
+            // Verifica se hoje está dentro desse fim de semana (sexta, sábado ou domingo)
+            const ehEstaSemana = (hojeUTC >= t && hojeUTC <= domingoUTC);
+
+            const item = document.createElement('div');
+            item.className = `folga-item ${ehEstaSemana ? 'hoje' : ''}`;
+            item.innerHTML = `
+              ${ehEstaSemana ? '<span class="badge">É agora!</span>' : ''}
+              <div class="folga-titulo">Folga: Sáb ${formatarData(sabadoUTC)} e Dom ${formatarData(domingoUTC)}</div>
+              <div class="folga-detalhe">Trabalha na sexta-feira (${formatarData(t)}) para dobrar o fim de semana.</div>
+            `;
+            listaEl.appendChild(item);
+          }
+        }
+      }
+
+      if (listaEl.innerHTML === '') {
+        listaEl.innerHTML = `<p style="color: var(--muted); text-align: center;">Nenhuma dobradinha neste mês.</p>`;
+      }
+
+      // Mostra qual escala está folgando no fim de semana atual
+      const diaHojeSemana = new Date(hojeUTC).getUTCDay();
+      // Ajusta para a sexta-feira da semana atual (se seg-qui, pega a próxima sexta; se sex-dom, pega a sexta atual)
+      const offsetSexta = diaHojeSemana === 0 ? -2 : (5 - diaHojeSemana);
+      const sextaAtualUTC = hojeUTC + (offsetSexta * MS_POR_DIA);
+      const escalaAtual = obterEscalaDaSexta(sextaAtualUTC);
+      document.getElementById('escala-da-semana').textContent = 
+        `Dobradinha deste fim de semana: Escala ${escalaAtual}`;
+    }
+
+    // Eventos
+    document.getElementById('data-hoje').textContent = 
+      'Hoje é ' + hoje.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' });
+
+    document.querySelectorAll('.escala-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        escalaSelecionada = btn.dataset.escala;
+        localStorage.setItem('escala_usuario', escalaSelecionada);
+        renderizar();
+      });
+    });
+
+    document.getElementById('prev-month').addEventListener('click', () => {
+      mesExibido--;
+      if (mesExibido < 0) { mesExibido = 11; anoExibido--; }
+      renderizar();
+    });
+
+    document.getElementById('next-month').addEventListener('click', () => {
+      mesExibido++;
+      if (mesExibido > 11) { mesExibido = 0; anoExibido++; }
+      renderizar();
+    });
+
+    renderizar();
+  </script>
+</body>
+</html>
